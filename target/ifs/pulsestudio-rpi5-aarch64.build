@@ -37,7 +37,6 @@ libsocket.so
 libsecpol.so
 libtracelog.so
 
-[data=c]
 [prefix=/proc/boot]
 slogger2
 slog2info

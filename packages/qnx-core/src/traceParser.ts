@@ -51,44 +51,74 @@ export function parseQnxTrace(traceText: string, options: ParseTraceOptions = {}
   const budgetUs = options.budgetUs ?? 50;
   const irqStormThreshold = options.irqStormThresholdPerSec ?? 15_000;
 
-  // Detect optional cycles_per_sec header from traceprinter metadata
-  for (const line of lines.slice(0, 40)) {
-    const cpsMatch = line.match(/TRACE_CYCLES_PER_SEC\s*[:=]\s*(\d+)/i);
+  // Detect optional cycles_per_sec header from traceprinter metadata (supports `:` or `::` or `=`)
+  for (const line of lines.slice(0, 60)) {
+    const cpsMatch = line.match(/TRACE_CYCLES_PER_SEC\s*(?::+|=)\s*(\d+)/i);
     if (cpsMatch) {
       const parsed = Number(cpsMatch[1]);
       if (parsed > 0) cyclesPerSec = parsed;
     }
   }
 
+  // Collapse indented continuation lines produced by real QNX 8.0 `traceprinter`
+  // (e.g. PROCCREATE_NAME / MSG_RECEIVEV / KER_EXIT put ppid/pid/name/chid on indented lines)
+  const logicalLines: Array<{ lineNumber: number; text: string }> = [];
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('--')) continue;
+    if (/^t:(0x[0-9a-fA-F]+|\d+)\s+CPU:/.test(trimmed)) {
+      logicalLines.push({ lineNumber: i + 1, text: trimmed });
+    } else if (/^\s+/.test(raw) && logicalLines.length > 0 && !trimmed.startsWith('TRACE_')) {
+      logicalLines[logicalLines.length - 1].text += ' ' + trimmed;
+    }
+  }
+
   const rawEvents: KernelEvent[] = [];
   let firstCycles: number | null = null;
+  let currentMsb = 0;
+  let lastLow32 = -1;
   let maxCpu = 0;
 
-  // Example lines:
+  // Example lines (both compact single-line and real QNX 8.0 traceprinter output):
   // t:0x00001000 CPU:00 PROCESS :PROCCREATE_NAME ppid:0 pid:1 name:proc/boot/procnto-smp-instr
-  // t:0x00002400 CPU:00 THREAD  :THRUNNING pid:102 tid:1 prio:30
-  // t:0x00002800 CPU:00 KER_CALL:MSG_SENDV/11 pid:102 tid:1 coid:0x40000001 target_pid:101
+  // t:0xd37cc92f CPU:00 COMM            :SND_MESSAGE        rcvid:0x00000001 pid:704542
   // t:0x00002a00 CPU:00 INT_ENTR:0x00000021 (33) IP:0xffffffff80102a10
   const lineRe = /^t:(0x[0-9a-fA-F]+|\d+)\s+CPU:(\d+)\s+([A-Z_]+)\s*:(.*)$/;
 
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i].trim();
-    if (!raw || raw.startsWith('#') || raw.startsWith('--')) continue;
-
-    const m = raw.match(lineRe);
+  for (const item of logicalLines) {
+    const m = item.text.match(lineRe);
     if (!m) continue;
 
-    const rawCycles = m[1].startsWith('0x') || m[1].startsWith('0X')
+    const lowVal = m[1].startsWith('0x') || m[1].startsWith('0X')
       ? parseInt(m[1], 16)
       : parseInt(m[1], 10);
-    if (Number.isNaN(rawCycles)) continue;
+    if (Number.isNaN(lowVal)) continue;
 
-    if (firstCycles === null) firstCycles = rawCycles;
     const cpu = parseInt(m[2], 10);
     if (cpu > maxCpu) maxCpu = cpu;
 
     const clsRaw = m[3];
     const rest = m[4].trim();
+
+    // Update 64-bit MSB from real QNX 8.0 `CONTROL :TIME msb:0x...` events
+    if (clsRaw === 'CONTROL' && rest.startsWith('TIME')) {
+      const msbVal = parseIntField(rest, 'msb');
+      if (msbVal !== undefined) {
+        currentMsb = msbVal;
+        lastLow32 = lowVal;
+      }
+      continue;
+    }
+
+    // Handle 32-bit cycle counter wraparound if no CONTROL:TIME appeared between wraps
+    if (lastLow32 >= 0 && lowVal + 0x80000000 < lastLow32) {
+      currentMsb += 1;
+    }
+    lastLow32 = lowVal;
+    const rawCycles = currentMsb * 0x100000000 + lowVal;
+
+    if (firstCycles === null) firstCycles = rawCycles;
 
     let eventClass: KernelEventClass = 'OTHER';
     let eventName = '';
@@ -105,6 +135,9 @@ export function parseQnxTrace(traceText: string, options: ParseTraceOptions = {}
     ) {
       eventClass = clsRaw;
       eventName = rest.split(/\s+/)[0] || clsRaw;
+    } else if (clsRaw === 'COMM') {
+      eventClass = 'KER_CALL';
+      eventName = rest.split(/\s+/)[0] || 'COMM';
     } else {
       eventName = rest.split(/\s+/)[0] || clsRaw;
     }
@@ -112,7 +145,7 @@ export function parseQnxTrace(traceText: string, options: ParseTraceOptions = {}
     const timeUs = Number((((rawCycles - firstCycles) * 1_000_000) / cyclesPerSec).toFixed(3));
 
     const ev: KernelEvent = {
-      lineNumber: i + 1,
+      lineNumber: item.lineNumber,
       rawCycles,
       timeUs: Math.max(0, timeUs),
       cpu,
@@ -334,14 +367,35 @@ export function parseQnxTrace(traceText: string, options: ParseTraceOptions = {}
       }
     }
 
-    // Native QNX microkernel IPC calls: MSG_SENDV -> MSG_REPLYV
+    // Native QNX microkernel IPC calls:
+    // Supports BOTH explicit target_pid on MSG_SENDV/MSG_REPLYV AND real QNX 8.0 `COMM :SND_MESSAGE` / `COMM :REPLY_MESSAGE` pairs!
     if (ev.eventClass === 'KER_CALL') {
       const running = activeOnCpu.get(ev.cpu);
       const actorPid = ev.pid ?? running?.pid;
       const actorTid = ev.tid ?? running?.tid ?? 1;
 
-      if (ev.eventName.startsWith('MSG_SEND') && actorPid !== undefined) {
-        const targetPid = ev.targetPid ?? 1;
+      if (ev.eventName === 'SND_MESSAGE' && running && ev.pid !== undefined) {
+        // Real QNX 8.0 traceprinter emits `COMM :SND_MESSAGE rcvid:... pid:<server_pid>` right after MSG_SENDV
+        const clientPid = running.pid;
+        const clientTid = running.tid;
+        const serverPid = ev.pid;
+        const clientKey = `${clientPid}:${clientTid}`;
+        const clientPrio = threadPrio.get(clientKey) ?? ensureProc(clientPid).maxPrio ?? 10;
+
+        ensureProc(clientPid).ipcSent++;
+        ensureProc(serverPid).ipcReceived++;
+
+        pendingReplyBlock.set(clientKey, {
+          clientPid,
+          clientTid,
+          clientPrio,
+          serverPid,
+          startUs: ev.timeUs,
+          cpu: ev.cpu,
+          interruptedByMedium: new Set<string>(),
+        });
+      } else if (ev.eventName.startsWith('MSG_SEND') && actorPid !== undefined && ev.targetPid !== undefined) {
+        const targetPid = ev.targetPid;
         const clientKey = `${actorPid}:${actorTid}`;
         const clientPrio = ev.prio ?? threadPrio.get(clientKey) ?? ensureProc(actorPid).maxPrio ?? 10;
 
@@ -357,12 +411,13 @@ export function parseQnxTrace(traceText: string, options: ParseTraceOptions = {}
           cpu: ev.cpu,
           interruptedByMedium: new Set<string>(),
         });
-      } else if (ev.eventName.startsWith('MSG_REPLY')) {
-        // Match reply either by explicit targetPid (client pid) or oldest pending to this server
+      } else if (ev.eventName === 'REPLY_MESSAGE' || ev.eventName.startsWith('MSG_REPLY')) {
+        // Match reply either by explicit client pid (COMM :REPLY_MESSAGE pid:<client_pid> or targetPid) or server actorPid
+        const replyClientPid = ev.eventName === 'REPLY_MESSAGE' ? ev.pid : ev.targetPid;
         let matchedKey: string | undefined;
-        if (ev.targetPid !== undefined) {
+        if (replyClientPid !== undefined) {
           for (const [k, v] of pendingReplyBlock.entries()) {
-            if (v.clientPid === ev.targetPid) {
+            if (v.clientPid === replyClientPid) {
               matchedKey = k;
               break;
             }

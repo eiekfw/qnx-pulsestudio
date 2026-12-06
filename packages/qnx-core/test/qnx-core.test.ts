@@ -117,3 +117,17 @@ test('inspectQnxKevHeader parses QNX 8.0 binary .kev TRACE_HEADER metadata', () 
   assert.equal(meta.cpuCount, 4);
   assert.equal(meta.recommendedCommand, 'traceprinter -f qnx8_capture.kev -o qnx8_capture.trace');
 });
+
+test('parseQnxTrace parses unmodified real QNX SDP 8.0 multi-line traceprinter output', () => {
+  const realFx = TRACE_FIXTURES.find((f) => f.id === 'real-qnx8-vm')!;
+  const res = parseQnxTrace(realFx.traceText, { budgetUs: 50 });
+
+  assert.equal(res.cyclesPerSec, 3110398000);
+  assert.ok(res.totalEvents > 200, `expected >200 real events, got ${res.totalEvents}`);
+  assert.ok(res.processes.some((p) => p.shortName === 'pulsestudio-agent'));
+  assert.ok(res.processes.some((p) => p.shortName === 'pulsestudio-probe'));
+  assert.ok(
+    res.ipcEdges.some((e) => e.fromName === 'pulsestudio-probe' && e.toName === 'pulsestudio-agent'),
+    'should reconstruct real pulsestudio-probe -> pulsestudio-agent IPC edge'
+  );
+});

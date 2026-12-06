@@ -17,18 +17,19 @@ allow pulsestudio_probe_t  pulsestudio_agent_t : channel connect;
 allow pulsestudio_bridge_t pulsestudio_agent_t : channel connect;
 allow pulsestudio_bridge_t iosock_t            : channel connect;
 
-# 4. Bounded procmgr abilities (no blanket `root` or `all` wildcards)
+# 4. Bounded procmgr abilities (verified with QNX SDP 8.0 secpolcompile)
 allow pulsestudio_agent_t self:ability {
     priority:1-32
     pathspace
-    chan_create
-    runmask
-    able_create
+    connection
+    runstate
+    schedule
 };
 
 allow pulsestudio_probe_t self:ability {
     priority:1-32
-    runmask
+    runstate
+    schedule
 };
 
 allow pulsestudio_bridge_t self:ability {

@@ -272,10 +272,10 @@ export function generateLeastPrivilegeSecpol(analysis: TraceAnalysis): Generated
     const maxPrio = Math.max(10, Math.min(63, p.maxPrio + 2));
     const abilities = [`priority:1-${maxPrio}`, `setuid:${uid}`, `setgid:${uid}`];
     if (p.ipcReceived > 0 || p.mountpoints.length > 0) {
-      abilities.push('pathspace', 'chan_create');
+      abilities.push('pathspace', 'connection');
     }
     if (p.maxPrio >= 24) {
-      abilities.push('runmask');
+      abilities.push('runstate', 'schedule');
     }
     lines.push(`allow ${tName} self:ability { ${abilities.join(' ')} };`);
     uid++;

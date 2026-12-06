@@ -107,7 +107,7 @@ type pulsestudio_probe_t;
 
 allow_attach pulsestudio_agent_t /dev/pulsestudio;
 allow pulsestudio_probe_t pulsestudio_agent_t : channel connect;
-allow pulsestudio_agent_t self:ability { priority:1-32 pathspace chan_create setuid:200 setgid:200 };`,
+allow pulsestudio_agent_t self:ability { priority:1-32 pathspace connection runstate setuid:200 setgid:200 };`,
       },
     };
   }

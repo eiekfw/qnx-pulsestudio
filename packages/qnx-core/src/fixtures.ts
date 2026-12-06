@@ -1,3 +1,5 @@
+import { REAL_QNX8_VM_TRACE } from './realQnx8Fixture.js';
+
 export interface TraceFixture {
   id: string;
   label: string;
@@ -147,6 +149,15 @@ function buildIrqStormTrace(): string {
 
 export const TRACE_FIXTURES: TraceFixture[] = [
   {
+    id: 'real-qnx8-vm',
+    label: 'Real QNX 8.0 Target Capture (procnto-smp-instr)',
+    domain: 'Live QNX 8.0 Hardware/VM Capture',
+    budgetUs: 50,
+    description:
+      'Authentic unmodified QNX SDP 8.0 traceprinter capture recorded via tracelogger on live QNX 8.0.0 x86_64 running pulsestudio-agent, pulsestudio-probe, and pulsestudio-bridge.',
+    traceText: REAL_QNX8_VM_TRACE,
+  },
+  {
     id: 'adas-inversion',
     label: 'Automotive ADAS Brake Loop (Priority Inversion)',
     domain: 'Automotive & Mobility',
@@ -190,15 +201,17 @@ allow pulsestudio_bridge_t iosock_t            : channel connect;
 allow pulsestudio_agent_t self:ability {
     priority:1-32
     pathspace
-    chan_create
-    runmask
+    connection
+    runstate
+    schedule
     setuid:200
     setgid:200
 };
 
 allow pulsestudio_probe_t self:ability {
     priority:1-32
-    runmask
+    runstate
+    schedule
     setuid:201
     setgid:201
 };

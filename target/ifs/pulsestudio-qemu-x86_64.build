@@ -47,7 +47,6 @@ libsocket.so
 libsecpol.so
 libtracelog.so
 
-[data=c]
 [prefix=/proc/boot]
 slogger2
 slog2info
@@ -60,8 +59,6 @@ ksh
 pidin
 tracelogger
 traceprinter
-cat
-echo
 
 # Compiled least-privilege security policy
 secpol.bin=../secpol/secpol.bin

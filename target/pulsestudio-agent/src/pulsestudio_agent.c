@@ -13,6 +13,9 @@
  *   qcc -Vgcc_ntoaarch64le -O2 -Wall -Wextra -DUSE_SECPOL -Iinclude src/pulsestudio_agent.c -lsecpol -o pulsestudio-agent
  */
 
+#define _QNX_SOURCE
+#define _POSIX_C_SOURCE 200809L
+
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -27,8 +30,8 @@
 
 #ifdef __QNX__
 #include <devctl.h>
-#include <sys/dispatch.h>
 #include <sys/iofunc.h>
+#include <sys/dispatch.h>
 #include <sys/neutrino.h>
 #include <sys/procmgr.h>
 #include <sys/resmgr.h>
@@ -114,7 +117,8 @@ static int format_telemetry_json(char *buf, size_t cap, const pulse_telemetry_t 
  * io_read: allows `cat /dev/pulsestudio` or pulsestudio-bridge to read
  * a live NDJSON telemetry snapshot directly from the resource manager.
  */
-static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb) {
+static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb_in) {
+    iofunc_ocb_t *ocb = (iofunc_ocb_t *)ocb_in;
     int status;
     if ((status = iofunc_read_verify(ctp, msg, ocb, NULL)) != EOK) {
         return status;
@@ -158,7 +162,8 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb) {
  *   echo "prio=28"      > /dev/pulsestudio
  *   echo "reset"        > /dev/pulsestudio
  */
-static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb) {
+static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb_in) {
+    iofunc_ocb_t *ocb = (iofunc_ocb_t *)ocb_in;
     int status;
     if ((status = iofunc_write_verify(ctp, msg, ocb, NULL)) != EOK) {
         return status;

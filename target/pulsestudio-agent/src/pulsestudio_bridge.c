@@ -8,6 +8,9 @@
  * prio_inherit=, reset) from the Host Studio and forwards them to /dev/pulsestudio.
  */
 
+#define _QNX_SOURCE
+#define _POSIX_C_SOURCE 200809L
+
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>

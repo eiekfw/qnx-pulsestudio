@@ -7,6 +7,9 @@
  * scheduling jitter, and priority-inheritance behavior.
  */
 
+#define _QNX_SOURCE
+#define _POSIX_C_SOURCE 200809L
+
 #include <errno.h>
 #include <fcntl.h>
 #include <sched.h>

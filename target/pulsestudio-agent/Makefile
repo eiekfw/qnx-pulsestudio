@@ -16,7 +16,7 @@ else
 endif
 
 CC        := qcc
-CFLAGS    := -V$(QCC_VARIANT) -std=c11 -O2 -Wall -Wextra -Werror -Iinclude
+CFLAGS    := -V$(QCC_VARIANT) -std=gnu11 -O2 -Wall -Wextra -Werror -Iinclude
 LDFLAGS   := -V$(QCC_VARIANT)
 LIBS_AGENT :=
 

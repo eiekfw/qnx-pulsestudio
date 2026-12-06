@@ -37,14 +37,17 @@ export function inspectQnxKevHeader(
     ascii.includes('TRACE_SYSNAME') ||
     ascii.includes('TRACE_CYCLES_PER_SEC');
 
-  const lines = ascii
+  // Real QNX 8.0 .kev headers concatenate entries as `TRACE_KEY::valueTRACE_KEY2::value2`
+  const expanded = ascii.replace(/(TRACE_[A-Z0-9_]+(?:::|=))/g, '\n$1');
+
+  const lines = expanded
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.startsWith('TRACE_'));
 
   const kv = new Map<string, string>();
   for (const line of lines) {
-    const m = line.match(/^(TRACE_[A-Z0-9_]+)\s*[:=]\s*(.+)$/);
+    const m = line.match(/^(TRACE_[A-Z0-9_]+)\s*(?::+|=)\s*(.+)$/);
     if (m) {
       kv.set(m[1], m[2].trim());
     }
@@ -59,7 +62,7 @@ export function inspectQnxKevHeader(
     fileSizeBytes: bytes.length,
     sysname: kv.get('TRACE_SYSNAME'),
     nodename: kv.get('TRACE_NODENAME'),
-    release: kv.get('TRACE_RELEASE'),
+    release: kv.get('TRACE_SYS_RELEASE') || kv.get('TRACE_RELEASE'),
     machine: kv.get('TRACE_MACHINE'),
     cyclesPerSec: cpsRaw ? Number(cpsRaw) : undefined,
     cpuCount: cpusRaw ? Number(cpusRaw) : undefined,
