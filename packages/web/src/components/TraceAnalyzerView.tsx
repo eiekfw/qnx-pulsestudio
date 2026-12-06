@@ -113,8 +113,8 @@ export const TraceAnalyzerView: React.FC<Props> = ({
     const list = analysis.processes.filter((p) => involvedPids.has(p.pid));
     return list.map((p, idx) => {
       const angle = (idx / Math.max(1, list.length)) * Math.PI * 2 - Math.PI / 2;
-      const cx = 210 + Math.cos(angle) * 125;
-      const cy = 122 + Math.sin(angle) * 76;
+      const cx = 280 + Math.cos(angle) * 195;
+      const cy = 140 + Math.sin(angle) * 92;
       return { ...p, cx, cy };
     });
   }, [analysis]);
@@ -440,7 +440,7 @@ export const TraceAnalyzerView: React.FC<Props> = ({
             </div>
           </div>
 
-          <svg viewBox="0 0 420 245" style={{ width: '100%', height: 225, background: '#070c15', borderRadius: 10, border: '1px solid var(--border-subtle)', marginBottom: 12 }}>
+          <svg viewBox="0 0 560 280" style={{ width: '100%', height: 245, background: '#070c15', borderRadius: 10, border: '1px solid var(--border-subtle)', marginBottom: 12 }}>
             <defs>
               <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#00d4ff" />
@@ -450,43 +450,57 @@ export const TraceAnalyzerView: React.FC<Props> = ({
               </marker>
             </defs>
 
+            {/* Layer 1: Directed IPC edges */}
             {analysis.ipcEdges.map((edge) => {
               const from = ipcNodes.find((n) => n.pid === edge.fromPid);
               const to = ipcNodes.find((n) => n.pid === edge.toPid);
               if (!from || !to) return null;
               const bad = edge.wcetUs > analysis.budgetUs;
-              const mx = (from.cx + to.cx) / 2;
-              const my = (from.cy + to.cy) / 2 - 12;
               return (
-                <g key={`${edge.fromPid}-${edge.toPid}`}>
-                  <line
-                    x1={from.cx}
-                    y1={from.cy}
-                    x2={to.cx}
-                    y2={to.cy}
-                    stroke={bad ? '#ef4444' : '#00d4ff'}
-                    strokeWidth={bad ? 2.4 : 1.8}
-                    markerEnd={bad ? 'url(#arrowRed)' : 'url(#arrowCyan)'}
-                  />
-                  <rect x={mx - 44} y={my - 10} width={88} height={19} rx={5} fill="#0c1525" stroke={bad ? '#ef4444' : '#1e3a5f'} />
-                  <text x={mx} y={my + 3} textAnchor="middle" fill={bad ? '#fca5a5' : '#7dd3fc'} fontSize="9.5" fontFamily="JetBrains Mono">
-                    WCET {edge.wcetUs}µs
-                  </text>
-                </g>
+                <line
+                  key={`line-${edge.fromPid}-${edge.toPid}`}
+                  x1={from.cx}
+                  y1={from.cy}
+                  x2={to.cx}
+                  y2={to.cy}
+                  stroke={bad ? '#ef4444' : '#00d4ff'}
+                  strokeWidth={bad ? 2.2 : 1.7}
+                  strokeOpacity="0.85"
+                  markerEnd={bad ? 'url(#arrowRed)' : 'url(#arrowCyan)'}
+                />
               );
             })}
 
+            {/* Layer 2: Process nodes */}
             {ipcNodes.map((n) => (
               <g key={n.pid}>
-                <rect x={n.cx - 64} y={n.cy - 18} width={128} height={36} rx={8} fill="#111d33" stroke={colorByPid.get(n.pid) || '#00d4ff'} strokeWidth="1.5" />
+                <rect x={n.cx - 64} y={n.cy - 17} width={128} height={34} rx={8} fill="#111d33" stroke={colorByPid.get(n.pid) || '#00d4ff'} strokeWidth="1.5" />
                 <text x={n.cx} y={n.cy - 1} textAnchor="middle" fill="#eef4ff" fontSize="10.5" fontWeight="600" fontFamily="JetBrains Mono">
-                  {n.shortName}
+                  {n.shortName.slice(0, 17)}
                 </text>
-                <text x={n.cx} y={n.cy + 12} textAnchor="middle" fill="#98acc9" fontSize="9.5" fontFamily="JetBrains Mono">
+                <text x={n.cx} y={n.cy + 11} textAnchor="middle" fill="#98acc9" fontSize="9" fontFamily="JetBrains Mono">
                   PID {n.pid} · P{n.maxPrio}
                 </text>
               </g>
             ))}
+
+            {/* Layer 3: Unoccluded WCET pills */}
+            {analysis.ipcEdges.map((edge, idx) => {
+              const from = ipcNodes.find((n) => n.pid === edge.fromPid);
+              const to = ipcNodes.find((n) => n.pid === edge.toPid);
+              if (!from || !to) return null;
+              const bad = edge.wcetUs > analysis.budgetUs;
+              const mx = (from.cx + to.cx) / 2;
+              const my = (from.cy + to.cy) / 2 + (idx % 2 === 0 ? -8 : 8);
+              return (
+                <g key={`lbl-${edge.fromPid}-${edge.toPid}`}>
+                  <rect x={mx - 36} y={my - 9} width={72} height={17} rx={4} fill="rgba(8, 14, 26, 0.94)" stroke={bad ? '#ef4444' : '#1e3a5f'} />
+                  <text x={mx} y={my + 3} textAnchor="middle" fill={bad ? '#fca5a5' : '#7dd3fc'} fontSize="9" fontFamily="JetBrains Mono">
+                    {edge.wcetUs}µs
+                  </text>
+                </g>
+              );
+            })}
           </svg>
 
           <table className="data-table">
