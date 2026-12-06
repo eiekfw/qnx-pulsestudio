@@ -12,6 +12,7 @@ import {
 
 interface CodelabStep {
   id: string;
+  num: string;
   title: string;
   duration: string;
   goal: string;
@@ -33,39 +34,45 @@ interface CodelabStep {
 const CODELAB_STEPS: CodelabStep[] = [
   {
     id: 'setup',
-    title: '1. Provision Free QNX SDP 8.0 & QEMU',
+    num: '01',
+    title: 'Provision Free QNX SDP 8.0 & Verify qcc',
     duration: '5 min',
-    goal: 'Install the free non-commercial QNX SDP 8.0 (QNX Everywhere) toolchain and verify qcc + mkifs + secpolcompile.',
+    goal: 'Install the free non-commercial QNX SDP 8.0 (QNX Everywhere) toolchain and verify qcc, mkifs, and secpolcompile.',
     explanation: [
-      'BlackBerry QNX provides QNX SDP 8.0 free for non-commercial, academic, and hackathon development via QNX Everywhere — no Raspberry Pi 5 hardware required because QEMU x86_64/aarch64 works out of the box.',
-      'After installing QNX SDP 8.0 through QNX Software Center (typically into ~/qnx800 on Linux/WSL2 or C:\\qnx800 on Windows), source the environment script so QNX_HOST, QNX_TARGET, qcc, mkifs, and secpolcompile are on your PATH.',
+      'BlackBerry QNX provides QNX SDP 8.0 free for non-commercial, academic, and hackathon development via QNX Everywhere — no Raspberry Pi 5 hardware required because QEMU and VMware virtual targets work out of the box.',
+      'After installing QNX SDP 8.0 through QNX Software Center (typically into ~/qnx800 on Linux/macOS or C:\\Users\\<you>\\qnx800 on Windows), source the environment script so QNX_HOST, QNX_TARGET, qcc, mkifs, and secpolcompile are on your PATH.',
     ],
-    codeTitle: 'Verify QNX SDP 8.0 Environment (WSL2 / Linux / macOS)',
-    code: `source ~/qnx800/qnxsdp-env.sh
+    codeTitle: 'Verify QNX SDP 8.0 Environment & Compile Both Architectures',
+    code: `# Linux / macOS / WSL2:
+source ~/qnx800/qnxsdp-env.sh
 qcc -V
-which mkifs secpolcompile qemu-system-x86_64
+which mkifs secpolcompile traceprinter
 
-# Clone QNX PulseStudio & verify target source tree
+# Clone & build native QNX 8.0 binaries (x86_64 & Raspberry Pi 5 aarch64le):
 git clone https://github.com/eiekfw/qnx-pulsestudio.git
 cd qnx-pulsestudio/target/pulsestudio-agent
-make ARCH=x86_64 SECPOL=1`,
+make ARCH=x86_64 SECPOL=1
+
+# Or on Windows with QNX SDP 8.0 installed:
+target\\scripts\\build-target.bat`,
     quiz: {
       question: 'Which environment script configures QNX_HOST, QNX_TARGET, and the qcc compiler for QNX SDP 8.0?',
-      options: ['qnxsdp-env.sh', 'qnx-boot.cfg', 'procnto-init.sh'],
+      options: ['qnxsdp-env.sh (or qnxsdp-env.bat on Windows)', 'qnx-boot.cfg', 'procnto-init.sh'],
       answerIndex: 0,
-      explanation: 'Sourcing ~/qnx800/qnxsdp-env.sh exports QNX_HOST, QNX_TARGET, and adds qcc, mkifs, and secpolcompile to PATH.',
+      explanation: 'Sourcing qnxsdp-env.sh / qnxsdp-env.bat exports QNX_HOST, QNX_TARGET, and adds qcc, mkifs, secpolcompile, and traceprinter to PATH.',
     },
   },
   {
     id: 'resmgr',
-    title: '2. Build a Native QNX 8.0 Resource Manager',
+    num: '02',
+    title: 'Build a Native QNX 8.0 Resource Manager',
     duration: '8 min',
     goal: 'Mount /dev/pulsestudio in QNX pathname space using ChannelCreate(), dispatch_create_channel(), and resmgr_attach().',
     explanation: [
       'Unlike monolithic kernels where drivers live in ring 0, QNX Neutrino RTOS 8.0 runs drivers and system services as isolated user-space Resource Managers communicating over synchronous microkernel message passing.',
-      'By registering io_read, io_write, and io_devctl callbacks via resmgr_attach(), any QNX client or shell command (`cat /dev/pulsestudio`) can inspect real-time microkernel metrics cleanly over POSIX file operations.',
+      'By registering io_read, io_write, and io_devctl callbacks via resmgr_attach() or secpol_resmgr_attach(), any QNX client or shell command (`cat /dev/pulsestudio`) can inspect real-time microkernel metrics cleanly over POSIX file operations.',
     ],
-    codeTitle: 'target/pulsestudio-agent/src/pulsestudio_agent.c (excerpt)',
+    codeTitle: 'target/pulsestudio-agent/src/pulsestudio_agent.c (verified qcc -Werror)',
     code: `// Omit _NTO_CHF_FIXED_PRIORITY so QNX 8.0 propagates client priority automatically
 int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK);
 dispatch_t *dpp = dispatch_create_channel(chid, 0);
@@ -76,8 +83,8 @@ io_funcs.write  = io_write;
 io_funcs.devctl = io_devctl;
 iofunc_attr_init(&io_attr, S_IFCHR | 0666, NULL, NULL);
 
-int id = resmgr_attach(dpp, &resmgr_attr, "/dev/pulsestudio",
-                       _FTYPE_ANY, 0, &connect_funcs, &io_funcs, &io_attr);`,
+int id = secpol_resmgr_attach(NULL, dpp, &resmgr_attr, "/dev/pulsestudio",
+                              _FTYPE_ANY, 0, &connect_funcs, &io_funcs, &io_attr, NULL);`,
     quiz: {
       question: 'Why does pulsestudio_agent.c intentionally omit _NTO_CHF_FIXED_PRIORITY when calling ChannelCreate()?',
       options: [
@@ -88,11 +95,12 @@ int id = resmgr_attach(dpp, &resmgr_attr, "/dev/pulsestudio",
       answerIndex: 1,
       explanation: 'When _NTO_CHF_FIXED_PRIORITY is omitted, QNX automatically elevates the receiving server thread to match the calling client priority, preventing priority inversion.',
     },
-    tryInStudio: { label: 'Try Live /dev/pulsestudio Oscilloscope', tab: 'live' },
+    tryInStudio: { label: 'Open Live Oscilloscope', tab: 'live' },
   },
   {
     id: 'clockcycles',
-    title: '3. Sub-Microsecond Profiling with ClockCycles()',
+    num: '03',
+    title: 'Sub-Microsecond Profiling with ClockCycles()',
     duration: '6 min',
     goal: 'Measure exact MsgSend/devctl round-trip latency and jitter using the hardware cycle counter and SYSPAGE_ENTRY(qtime).',
     explanation: [
@@ -125,7 +133,8 @@ uint64_t rtt_ns = cycles_to_ns(ClockCycles() - ping.client_send_cycles);`,
   },
   {
     id: 'scheduling',
-    title: '4. SCHED_FIFO, Core Pinning & Priority Inversion',
+    num: '04',
+    title: 'SCHED_FIFO, Core Pinning & Priority Inversion',
     duration: '7 min',
     goal: 'Configure deterministic real-time scheduling and reproduce + fix a classic ADAS priority inversion live.',
     explanation: [
@@ -159,24 +168,28 @@ pthread_mutex_init(&g_state_lock, &mattr);`,
   },
   {
     id: 'tracelogger',
-    title: '5. Booting procnto-smp-instr & Capturing SAT Traces',
+    num: '05',
+    title: 'Booting procnto-smp-instr & Capturing SAT Traces',
     duration: '8 min',
-    goal: 'Build a QEMU x86_64 IFS image with the instrumented microkernel and record real .kev / traceprinter captures.',
+    goal: 'Boot an instrumented QNX 8.0 target (QEMU or VMware mkqnximage) and record real .kev / traceprinter captures.',
     explanation: [
       'The QNX System Analysis Toolkit (SAT) requires booting the instrumented kernel binary `procnto-smp-instr` rather than standard `procnto-smp`.',
-      'Once booted in QEMU with host port forwarding (`hostfwd=tcp::9470-:9470`), run `tracelogger` inside the target ksh shell to record kernel events to `/tmp/pulsestudio.kev`, then convert to plain text using `traceprinter`.',
+      'Once booted in QEMU or VMware (`mkqnximage --type=vmware --run=-h`), run `tracelogger` on the target to record kernel events to `/tmp/pulsestudio.kev`, then convert to plain text using `traceprinter`.',
     ],
-    codeTitle: 'Build IFS, Boot QEMU x86_64, and Capture Kernel Trace',
-    code: `# On Host (with QNX SDP 8.0 sourced):
+    codeTitle: 'Build IFS / VM, Boot QNX 8.0, and Capture Kernel Trace',
+    code: `# Option A — Boot custom QEMU IFS:
 ./target/scripts/build-target.sh x86_64
 ./target/scripts/run-qemu.sh
 
-# Inside QNX 8.0 QEMU ksh console:
+# Option B — One-command QNX 8.0 VMware target via mkqnximage:
+mkqnximage --type=vmware --arch=x86_64 --run=-h && mkqnximage --getip
+
+# Inside QNX 8.0 target shell:
 cat /dev/pulsestudio
-tracelogger -k 8192 -s 3 -f /tmp/pulsestudio.kev
-traceprinter -f /tmp/pulsestudio.kev -o /tmp/pulsestudio.trace`,
+tracelogger -k 4096 -s 1 -f /tmp/pulsestudio_real.kev
+traceprinter -f /tmp/pulsestudio_real.kev -o /tmp/pulsestudio_real.trace`,
     quiz: {
-      question: 'Why must your mkifs .build file specify `procnto-smp-instr` instead of `procnto-smp` when profiling?',
+      question: 'Why must your target boot `procnto-smp-instr` instead of `procnto-smp` when profiling?',
       options: [
         'Only procnto-smp-instr supports TCP/IP networking',
         'Only procnto-smp-instr includes microkernel instrumentation hooks needed by tracelogger',
@@ -188,20 +201,21 @@ traceprinter -f /tmp/pulsestudio.kev -o /tmp/pulsestudio.trace`,
   },
   {
     id: 'analyze-ci',
-    title: '6. Analyze Traces & Gate Real-Time Budgets in CI',
+    num: '06',
+    title: 'Analyze Traces & Gate Real-Time Budgets in CI',
     duration: '6 min',
     goal: 'Inspect multi-core swimlanes and IPC topologies in PulseStudio, and enforce WCET gates in CI via the CLI.',
     explanation: [
-      'Drop `/tmp/pulsestudio.trace` into QNX PulseStudio Trace Analyzer to visualize per-CPU scheduling slices, MsgSendv → MsgReplyv call graphs, and automated Priority Inversion / Interrupt Storm diagnostics.',
-      'For continuous regression prevention, run the PulseStudio CLI in GitHub Actions or Jenkins with `--budget-us 50 --fail-on-inversion` so any code change that breaks determinism fails the build automatically.',
+      'Drop `/tmp/pulsestudio_real.trace` (or raw `.kev`) into PulseStudio Trace Analyzer to visualize per-CPU scheduling slices, MsgSendv → MsgReplyv call graphs, and automated Priority Inversion / Interrupt Storm diagnostics.',
+      'For continuous regression prevention, run the PulseStudio CLI in GitHub Actions with `--budget-us 50 --fail-on-inversion` so any commit that breaks determinism fails CI automatically.',
     ],
     codeTitle: 'PulseStudio CLI CI/CD Determinism Gate',
-    code: `# Analyze a real QNX 8.0 traceprinter capture (or built-in fixture)
-npm run cli -- analyze fixture:adas-inversion --budget-us 50 --fail-on-inversion
+    code: `# Analyze a real QNX 8.0 traceprinter capture
+npm run cli -- analyze target/traces/pulsestudio_real_qnx8.trace --budget-us 50
 
 # Audit secpol & mkifs .build files before shipping an IFS image
-npm run cli -- audit-secpol target/secpol/pulsestudio.secpol --min-score 90
-npm run cli -- audit-ifs target/ifs/pulsestudio-qemu-x86_64.build --min-score 90
+npm run cli -- audit-secpol target/secpol/pulsestudio.secpol --min-score 95
+npm run cli -- audit-ifs target/ifs/pulsestudio-qemu-x86_64.build --min-score 95
 
 # Auto-generate a least-privilege .secpol directly from a captured trace!
 npm run cli -- gen-secpol fixture:adas-inversion -o generated.secpol`,
@@ -215,18 +229,19 @@ npm run cli -- gen-secpol fixture:adas-inversion -o generated.secpol`,
       answerIndex: 0,
       explanation: 'Returning exit code 1 allows CI pipelines to enforce deterministic real-time latency budgets on every commit.',
     },
-    tryInStudio: { label: 'Open Multi-Core Trace Analyzer', tab: 'trace' },
+    tryInStudio: { label: 'Open Trace Analyzer', tab: 'trace' },
   },
   {
     id: 'secpol',
-    title: '7. Lock Down with Least-Privilege secpol & mkifs',
+    num: '07',
+    title: 'Lock Down with Least-Privilege secpol & mkifs',
     duration: '7 min',
     goal: 'Compile an immutable QNX 8.0 security policy, embed secpol.bin into the IFS, and launch typed services with `on -T`.',
     explanation: [
-      'Never run embedded QNX services under the default type or unrestricted root abilities. Define isolated `type` domains, explicit `allow_attach` paths, exact `channel connect` edges, and bounded `priority:1-32` / `setuid:200` procmgr abilities.',
+      'Never run embedded QNX services under the reserved default type or unrestricted root abilities. Define isolated `type` domains, explicit `allow_attach` paths, exact `channel connect` edges, and bounded QNX 8.0 procmgr abilities (`priority:1-32`, `pathspace`, `connection`, `runstate`, `schedule`, `setuid:200`).',
       'Compile your policy immutably with `secpolcompile -o secpol.bin pulsestudio.secpol`, push it early in your `.build` script with `secpolpush /proc/boot/secpol.bin`, and launch each binary via `on -T <type>`.',
     ],
-    codeTitle: 'Compile & Enforce QNX 8.0 Security Policy',
+    codeTitle: 'Compile & Enforce QNX 8.0 Security Policy (verified with secpolcompile)',
     code: `# Compile immutable binary policy (omit -m in production!)
 secpolcompile -o target/secpol/secpol.bin target/secpol/pulsestudio.secpol
 
@@ -246,7 +261,7 @@ on -T pulsestudio_bridge_t /proc/boot/pulsestudio-bridge 9470 &`,
       answerIndex: 0,
       explanation: 'In QNX 8.0, `-m` builds a mutable security policy for lab tuning; production systems omit `-m` so the pushed policy is locked immutably in kernel memory.',
     },
-    tryInStudio: { label: 'Open secpol & IFS Auditor', tab: 'policy' },
+    tryInStudio: { label: 'Open Policy & IFS Auditor', tab: 'policy' },
   },
 ];
 
@@ -280,180 +295,200 @@ export const CodelabView: React.FC<Props> = ({ onNavigateStudio }) => {
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '300px minmax(0, 1fr)', gap: 18 }}>
-      {/* Left Sidebar Stepper */}
-      <aside className="panel" style={{ alignSelf: 'start', position: 'sticky', top: 76 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-          <BookOpen size={17} className="text-emerald" />
-          <span style={{ fontWeight: 700, fontSize: 14.5 }}>QNX 8.0 Interactive Codelab</span>
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5, marginBottom: 12 }}>
-          Zero to Deterministic: Build, Trace &amp; Secure a QNX 8.0 Resource Manager on QEMU (~47 min)
-        </div>
-
-        {/* Progress Bar */}
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontFamily: 'var(--font-mono)', marginBottom: 5 }}>
-            <span className="text-emerald">{completedCount}/{CODELAB_STEPS.length} Modules Mastered</span>
-            <span className="text-cyan">{pct}%</span>
+    <div style={{ display: 'grid', gridTemplateColumns: '305px minmax(0, 1fr)', gap: 16 }}>
+      {/* Technical Handbook Sidebar */}
+      <aside className="pane" style={{ alignSelf: 'start', position: 'sticky', top: 66 }}>
+        <div className="pane-header">
+          <div className="pane-title">
+            <BookOpen size={15} className="text-orange" />
+            QNX 8.0 FIELD MANUAL
           </div>
-          <div style={{ height: 6, background: '#132036', borderRadius: 4, overflow: 'hidden' }}>
-            <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg, #00d4ff, #10b981)', transition: 'width 0.25s ease' }} />
+          <span className="badge badge-ok">{pct}%</span>
+        </div>
+
+        <div className="pane-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ fontSize: 12, color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+            Zero to Deterministic: Build, Trace &amp; Secure a QNX 8.0 Resource Manager (~47 min)
           </div>
-        </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          {CODELAB_STEPS.map((s, idx) => {
-            const active = idx === stepIdx;
-            const done = Boolean(completed[s.id]);
-            return (
-              <button
-                key={s.id}
-                onClick={() => setStepIdx(idx)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 9,
-                  textAlign: 'left',
-                  padding: '9px 10px',
-                  borderRadius: 8,
-                  border: active ? '1px solid rgba(0,212,255,0.45)' : '1px solid transparent',
-                  background: active ? 'rgba(0,212,255,0.09)' : 'transparent',
-                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  cursor: 'pointer',
-                  fontSize: 12.5,
-                }}
-              >
-                {done ? (
-                  <CheckCircle2 size={15} className="text-emerald" style={{ marginTop: 1, flexShrink: 0 }} />
-                ) : (
-                  <Circle size={15} className="text-muted" style={{ marginTop: 1, flexShrink: 0 }} />
-                )}
-                <div>
-                  <div style={{ fontWeight: active ? 600 : 500 }}>{s.title}</div>
-                  <div className="mono text-muted" style={{ fontSize: 10.5, marginTop: 2 }}>{s.duration}</div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </aside>
-
-      {/* Right Content Area */}
-      <article className="panel" style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div>
-            <span className="badge badge-ok" style={{ marginBottom: 8 }}>
-              QNX SDP 8.0 · MODULE {stepIdx + 1} OF {CODELAB_STEPS.length} · {step.duration}
-            </span>
-            <h1 style={{ margin: '6px 0 4px', fontSize: 22, letterSpacing: '-0.02em' }}>{step.title}</h1>
-            <p style={{ margin: 0, fontSize: 13.5, color: 'var(--qnx-cyan)' }}>{step.goal}</p>
+            <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, marginBottom: 4 }}>
+              <span className="text-teal" style={{ fontWeight: 700 }}>{completedCount}/{CODELAB_STEPS.length} MODULES MASTERED</span>
+              <span className="text-muted">SDP 8.0</span>
+            </div>
+            <div style={{ height: 5, background: 'var(--recessed)', borderRadius: 2, overflow: 'hidden' }}>
+              <div style={{ width: `${pct}%`, height: '100%', background: 'var(--signal-orange)', transition: 'width 0.25s ease' }} />
+            </div>
           </div>
-          {step.tryInStudio && (
-            <button className="btn btn-primary btn-sm" onClick={() => onNavigateStudio(step.tryInStudio!.tab)}>
-              <ExternalLink size={13} /> {step.tryInStudio.label}
-            </button>
-          )}
-        </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14, lineHeight: 1.7, color: 'var(--text-secondary)' }}>
-          {step.explanation.map((para, i) => (
-            <p key={i} style={{ margin: 0 }}>{para}</p>
-          ))}
-        </div>
-
-        {/* Code / Command Card */}
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <span className="mono" style={{ fontSize: 12, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Terminal size={13} className="text-cyan" /> {step.codeTitle}
-            </span>
-            <button className="btn btn-sm" onClick={() => void handleCopy(step.id, step.code)}>
-              <Copy size={12} /> {copiedId === step.id ? 'Copied!' : 'Copy'}
-            </button>
-          </div>
-          <pre className="code-block">{step.code}</pre>
-        </div>
-
-        {/* Interactive Knowledge Check */}
-        <div style={{ background: '#080f1d', border: '1px solid var(--border-strong)', borderRadius: 11, padding: '16px 18px' }}>
-          <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--emerald)', marginBottom: 6 }}>
-            Interactive Knowledge Check
-          </div>
-          <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 12 }}>{step.quiz.question}</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {step.quiz.options.map((opt, idx) => {
-              const selected = chosenAnswer === idx;
-              const right = selected && idx === step.quiz.answerIndex;
-              const wrong = selected && idx !== step.quiz.answerIndex;
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {CODELAB_STEPS.map((s, idx) => {
+              const active = idx === stepIdx;
+              const done = Boolean(completed[s.id]);
               return (
                 <button
-                  key={idx}
-                  onClick={() => handleSelectAnswer(idx)}
+                  key={s.id}
+                  onClick={() => setStepIdx(idx)}
                   style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 8,
                     textAlign: 'left',
-                    padding: '10px 12px',
-                    borderRadius: 8,
-                    border: right
-                      ? '1px solid #10b981'
-                      : wrong
-                        ? '1px solid #ef4444'
-                        : '1px solid var(--border-subtle)',
-                    background: right
-                      ? 'rgba(16,185,129,0.14)'
-                      : wrong
-                        ? 'rgba(239,68,68,0.14)'
-                        : '#0d1628',
-                    color: 'var(--text-primary)',
+                    padding: '6px 8px',
+                    borderRadius: 4,
+                    border: active ? '1px solid var(--line-ink)' : '1px solid transparent',
+                    borderLeft: active ? '3px solid var(--signal-orange)' : '3px solid transparent',
+                    background: active ? 'var(--surface-alt)' : 'transparent',
+                    color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
                     cursor: 'pointer',
-                    fontSize: 13,
+                    fontSize: 11.8,
                   }}
                 >
-                  <span className="mono text-muted" style={{ marginRight: 8 }}>
-                    {String.fromCharCode(65 + idx)}.
-                  </span>
-                  {opt}
+                  {done ? (
+                    <CheckCircle2 size={14} className="text-teal" style={{ marginTop: 2, flexShrink: 0 }} />
+                  ) : (
+                    <Circle size={14} className="text-muted" style={{ marginTop: 2, flexShrink: 0 }} />
+                  )}
+                  <div>
+                    <div style={{ fontWeight: active ? 700 : 500 }}>
+                      <span className="mono text-orange" style={{ marginRight: 5 }}>{s.num}</span>
+                      {s.title}
+                    </div>
+                    <div className="mono text-muted" style={{ fontSize: 10, marginTop: 2 }}>{s.duration}</div>
+                  </div>
                 </button>
               );
             })}
           </div>
+        </div>
+      </aside>
 
-          {chosenAnswer !== undefined && (
-            <div
-              style={{
-                marginTop: 12,
-                padding: '10px 12px',
-                borderRadius: 8,
-                fontSize: 12.5,
-                lineHeight: 1.55,
-                background: isCorrect ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)',
-                color: isCorrect ? '#6ee7b7' : '#fcd34d',
-              }}
-            >
-              <strong>{isCorrect ? '✓ Correct! Module completed.' : 'Not quite — try again.'}</strong>{' '}
-              {step.quiz.explanation}
-            </div>
+      {/* Swiss Editorial Content Sheet */}
+      <article className="pane">
+        <div className="pane-header" style={{ padding: '14px 22px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: 'var(--signal-orange)' }}>
+              MODULE {step.num} / 07
+            </span>
+            <span className="badge badge-info">QNX SDP 8.0 · {step.duration}</span>
+          </div>
+          {step.tryInStudio && (
+            <button className="btn btn-primary btn-sm" onClick={() => onNavigateStudio(step.tryInStudio!.tab)}>
+              <ExternalLink size={12} /> {step.tryInStudio.label}
+            </button>
           )}
         </div>
 
-        {/* Navigation Footer */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
-          <button className="btn" disabled={stepIdx === 0} onClick={() => setStepIdx((i) => Math.max(0, i - 1))}>
-            <ArrowLeft size={14} /> Previous Module
-          </button>
-          <button
-            className="btn btn-sm"
-            onClick={() => setCompleted((prev) => ({ ...prev, [step.id]: !prev[step.id] }))}
-          >
-            {completed[step.id] ? '✓ Marked Complete' : 'Mark Module Complete'}
-          </button>
-          <button
-            className="btn btn-primary"
-            disabled={stepIdx === CODELAB_STEPS.length - 1}
-            onClick={() => setStepIdx((i) => Math.min(CODELAB_STEPS.length - 1, i + 1))}
-          >
-            Next Module <ArrowRight size={14} />
-          </button>
+        <div className="pane-body" style={{ padding: '22px 26px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div>
+            <h1 style={{ margin: '0 0 6px', fontSize: 24, letterSpacing: '-0.025em', color: 'var(--ink-primary)' }}>
+              {step.title}
+            </h1>
+            <p style={{ margin: 0, fontSize: 14, fontWeight: 500, color: 'var(--lab-teal)' }}>{step.goal}</p>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14, lineHeight: 1.72, color: 'var(--ink-secondary)' }}>
+            {step.explanation.map((para, i) => (
+              <p key={i} style={{ margin: 0 }}>{para}</p>
+            ))}
+          </div>
+
+          {/* Recessed Terminal Code Block */}
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <span className="mono" style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-primary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Terminal size={13} className="text-orange" /> {step.codeTitle}
+              </span>
+              <button className="btn btn-sm" onClick={() => void handleCopy(step.id, step.code)}>
+                <Copy size={12} /> {copiedId === step.id ? 'Copied!' : 'Copy'}
+              </button>
+            </div>
+            <pre className="code-block" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{step.code}</pre>
+          </div>
+
+          {/* Interactive Knowledge Check */}
+          <div style={{ background: 'var(--surface-alt)', border: '1px solid var(--line-ink)', borderRadius: 5, padding: '16px 18px' }}>
+            <div className="mono" style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.07em', color: 'var(--signal-orange)', marginBottom: 6 }}>
+              INTERACTIVE KNOWLEDGE CHECK
+            </div>
+            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: 'var(--ink-primary)' }}>
+              {step.quiz.question}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              {step.quiz.options.map((opt, idx) => {
+                const selected = chosenAnswer === idx;
+                const right = selected && idx === step.quiz.answerIndex;
+                const wrong = selected && idx !== step.quiz.answerIndex;
+                return (
+                  <button
+                    key={idx}
+                    onClick={() => handleSelectAnswer(idx)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '10px 12px',
+                      borderRadius: 4,
+                      border: right
+                        ? '1.5px solid var(--lab-teal)'
+                        : wrong
+                          ? '1.5px solid var(--lab-red)'
+                          : '1px solid var(--line-strong)',
+                      background: right
+                        ? 'var(--lab-teal-soft)'
+                        : wrong
+                          ? 'var(--lab-red-soft)'
+                          : 'var(--surface)',
+                      color: 'var(--ink-primary)',
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      fontWeight: selected ? 600 : 400,
+                    }}
+                  >
+                    <span className="mono text-muted" style={{ marginRight: 8, fontWeight: 700 }}>
+                      {String.fromCharCode(65 + idx)}.
+                    </span>
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+
+            {chosenAnswer !== undefined && (
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: '9px 12px',
+                  borderRadius: 4,
+                  fontSize: 12.5,
+                  lineHeight: 1.55,
+                  background: isCorrect ? 'var(--lab-teal-soft)' : 'var(--lab-amber-soft)',
+                  color: isCorrect ? 'var(--lab-teal)' : 'var(--lab-amber)',
+                  border: `1px solid ${isCorrect ? 'var(--lab-teal)' : 'var(--lab-amber)'}`,
+                }}
+              >
+                <strong>{isCorrect ? '✓ Correct! Module completed.' : 'Not quite — try again.'}</strong>{' '}
+                {step.quiz.explanation}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTop: '1px solid var(--line-subtle)' }}>
+            <button className="btn" disabled={stepIdx === 0} onClick={() => setStepIdx((i) => Math.max(0, i - 1))}>
+              <ArrowLeft size={14} /> Previous Module
+            </button>
+            <button
+              className="btn btn-sm"
+              onClick={() => setCompleted((prev) => ({ ...prev, [step.id]: !prev[step.id] }))}
+            >
+              {completed[step.id] ? '✓ Marked Complete' : 'Mark Module Complete'}
+            </button>
+            <button
+              className="btn btn-primary"
+              disabled={stepIdx === CODELAB_STEPS.length - 1}
+              onClick={() => setStepIdx((i) => Math.min(CODELAB_STEPS.length - 1, i + 1))}
+            >
+              Next Module <ArrowRight size={14} />
+            </button>
+          </div>
         </div>
       </article>
     </div>

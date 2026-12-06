@@ -20,6 +20,30 @@ interface Props {
   onAskCopilot: (question: string) => void;
 }
 
+function renderInlineCode(text: string): React.ReactNode[] {
+  const parts = text.split(/(`[^`]+`)/g);
+  return parts.map((part, idx) =>
+    part.startsWith('`') && part.endsWith('`') ? (
+      <code
+        key={idx}
+        className="mono"
+        style={{
+          background: 'var(--recessed)',
+          color: 'var(--ink-primary)',
+          border: '1px solid var(--line-subtle)',
+          padding: '0 4px',
+          borderRadius: 3,
+          fontSize: '0.92em',
+        }}
+      >
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 export const PolicyIfsAuditorView: React.FC<Props> = ({
   secpolText,
   ifsText,
@@ -50,26 +74,26 @@ export const PolicyIfsAuditorView: React.FC<Props> = ({
   const activeFindings = subTab === 'secpol' ? secpolAudit.findings : ifsAudit.findings;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Top Bar */}
-      <div className="panel" style={{ padding: '12px 16px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Artifact Switcher Bar */}
+      <div className="pane">
+        <div className="pane-header" style={{ flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button
-              className={`btn btn-sm ${subTab === 'secpol' ? 'btn-primary' : ''}`}
+              className={`btn btn-sm ${subTab === 'secpol' ? 'btn-ink' : ''}`}
               onClick={() => setSubTab('secpol')}
             >
-              <ShieldCheck size={14} /> QNX 8.0 secpol Policy ({secpolAudit.score}/100)
+              <ShieldCheck size={13} /> QNX 8.0 secpol Policy ({secpolAudit.score}/100)
             </button>
             <button
-              className={`btn btn-sm ${subTab === 'ifs' ? 'btn-primary' : ''}`}
+              className={`btn btn-sm ${subTab === 'ifs' ? 'btn-ink' : ''}`}
               onClick={() => setSubTab('ifs')}
             >
-              <FileCode2 size={14} /> mkifs .build IFS ({ifsAudit.score}/100)
+              <FileCode2 size={13} /> mkifs .build IFS ({ifsAudit.score}/100)
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {subTab === 'secpol' ? (
               <>
                 <button className="btn btn-sm" onClick={() => onChangeSecpol(SAMPLE_SECPOL_VULNERABLE)}>
@@ -78,7 +102,7 @@ export const PolicyIfsAuditorView: React.FC<Props> = ({
                 <button className="btn btn-sm" onClick={() => onChangeSecpol(SAMPLE_SECPOL_HARDENED)}>
                   Load Hardened Policy
                 </button>
-                <button className="btn btn-emerald btn-sm" onClick={handleSynthesize}>
+                <button className="btn btn-teal btn-sm" onClick={handleSynthesize}>
                   <Wand2 size={13} /> Synthesize from Active Trace
                 </button>
               </>
@@ -96,54 +120,56 @@ export const PolicyIfsAuditorView: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Main Split: Editor + Live Audit Findings */}
-      <div className="grid-2">
-        <div className="panel">
-          <div className="panel-header">
+      {/* Main Split: Recessed Code Editor | Swiss Compliance Ledger */}
+      <div className="split-2" style={{ alignItems: 'stretch' }}>
+        <div className="pane" style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="pane-header">
             <div>
-              <div className="panel-title">
-                {subTab === 'secpol' ? 'pulsestudio.secpol' : 'pulsestudio-qemu-x86_64.build'}
+              <div className="pane-title mono">
+                {subTab === 'secpol' ? 'target/secpol/pulsestudio.secpol' : 'target/ifs/pulsestudio-qemu-x86_64.build'}
               </div>
-              <div className="panel-subtitle">
+              <div className="pane-sub">
                 {subTab === 'secpol'
-                  ? 'Compiles with `secpolcompile -o secpol.bin pulsestudio.secpol`'
-                  : 'Builds QNX 8.0 Image Filesystem via `mkifs -v pulsestudio-qemu-x86_64.build image.ifs`'}
+                  ? renderInlineCode('Compiles via `secpolcompile -o secpol.bin pulsestudio.secpol`')
+                  : renderInlineCode('Builds QNX 8.0 IFS via `mkifs -v pulsestudio-qemu-x86_64.build image.ifs`')}
               </div>
             </div>
             <button className="btn btn-sm" onClick={handleCopy}>
-              <Copy size={13} /> {copied ? 'Copied!' : 'Copy'}
+              <Copy size={12} /> {copied ? 'Copied!' : 'Copy'}
             </button>
           </div>
 
-          <textarea
-            className="code-editor"
-            style={{ minHeight: 430 }}
-            value={subTab === 'secpol' ? secpolText : ifsText}
-            onChange={(e) =>
-              subTab === 'secpol' ? onChangeSecpol(e.target.value) : onChangeIfs(e.target.value)
-            }
-          />
+          <div className="pane-body" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+            <textarea
+              className="code-editor"
+              style={{ flex: 1, minHeight: 450 }}
+              value={subTab === 'secpol' ? secpolText : ifsText}
+              onChange={(e) =>
+                subTab === 'secpol' ? onChangeSecpol(e.target.value) : onChangeIfs(e.target.value)
+              }
+            />
+          </div>
         </div>
 
-        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="panel-header" style={{ marginBottom: 0 }}>
+        <div className="pane" style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="pane-header">
             <div>
-              <div className="panel-title">
+              <div className="pane-title">
                 {activeFindings.length === 0 ? (
-                  <CheckCircle2 size={17} className="text-emerald" />
+                  <CheckCircle2 size={16} className="text-teal" />
                 ) : (
-                  <ShieldAlert size={17} className="text-crimson" />
+                  <ShieldAlert size={16} className="text-red" />
                 )}
-                Real-Time Security & Instrumentation Score:{' '}
+                Compliance Score:{' '}
                 <span
                   className={`mono ${
-                    activeScore >= 85 ? 'text-emerald' : activeScore >= 60 ? 'text-amber' : 'text-crimson'
+                    activeScore >= 85 ? 'text-teal' : activeScore >= 60 ? 'text-amber' : 'text-red'
                   }`}
                 >
                   {activeScore}/100
                 </span>
               </div>
-              <div className="panel-subtitle">
+              <div className="pane-sub">
                 {subTab === 'secpol'
                   ? `${secpolAudit.types.length} types · ${secpolAudit.attachRules.length} attach rules · ${secpolAudit.channelRules.length} IPC channel rules`
                   : `Arch: ${ifsAudit.architecture} · Kernel: ${ifsAudit.kernelBinary} · Instrumented: ${
@@ -162,84 +188,85 @@ export const PolicyIfsAuditorView: React.FC<Props> = ({
                 )
               }
             >
-              <Sparkles size={13} /> AI Remediate
+              <Sparkles size={12} /> AI Remediate
             </button>
           </div>
 
-          {/* Parsed Artifact Badges */}
-          {subTab === 'secpol' ? (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {secpolAudit.types.map((t) => (
-                <span key={t} className="badge badge-info">
-                  type {t}
+          <div className="pane-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {subTab === 'secpol' ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {secpolAudit.types.map((t) => (
+                  <span key={t} className="badge badge-info">
+                    type {t}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <span className={`badge ${ifsAudit.isInstrumented ? 'badge-ok' : 'badge-warning'}`}>
+                  kernel: {ifsAudit.kernelBinary}
                 </span>
-              ))}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              <span className={`badge ${ifsAudit.isInstrumented ? 'badge-ok' : 'badge-warning'}`}>
-                kernel: {ifsAudit.kernelBinary}
-              </span>
-              <span className={`badge ${ifsAudit.hasSecpol ? 'badge-ok' : 'badge-critical'}`}>
-                secpol.bin: {ifsAudit.hasSecpol ? 'EMBEDDED' : 'MISSING'}
-              </span>
-              <span className={`badge ${ifsAudit.hasCompression ? 'badge-ok' : 'badge-info'}`}>
-                +compress: {ifsAudit.hasCompression ? 'ON' : 'OFF'}
-              </span>
-              <span className="badge badge-info">typed on -T launches: {ifsAudit.typedLaunches.length}</span>
-            </div>
-          )}
+                <span className={`badge ${ifsAudit.hasSecpol ? 'badge-ok' : 'badge-critical'}`}>
+                  secpol.bin: {ifsAudit.hasSecpol ? 'EMBEDDED' : 'MISSING'}
+                </span>
+                <span className={`badge ${ifsAudit.hasCompression ? 'badge-ok' : 'badge-info'}`}>
+                  +compress: {ifsAudit.hasCompression ? 'ON' : 'OFF'}
+                </span>
+                <span className="badge badge-info">on -T launches: {ifsAudit.typedLaunches.length}</span>
+              </div>
+            )}
 
-          {/* Findings List */}
-          {activeFindings.length === 0 ? (
-            <div className="badge badge-ok" style={{ padding: '14px 16px', fontSize: 12.5 }}>
-              ✓ All QNX 8.0 least-privilege and instrumentation static checks passed with 100/100 score.
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 370, overflowY: 'auto' }}>
-              {activeFindings.map((f) => (
-                <div
-                  key={f.id}
-                  style={{
-                    background: '#080e1a',
-                    border: `1px solid ${
-                      f.severity === 'critical'
-                        ? 'rgba(239,68,68,0.45)'
-                        : f.severity === 'warning'
-                          ? 'rgba(245,158,11,0.4)'
-                          : 'rgba(0,212,255,0.3)'
-                    }`,
-                    borderRadius: 9,
-                    padding: '11px 13px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
-                    <span
-                      className={`badge ${
+            {activeFindings.length === 0 ? (
+              <div className="badge badge-ok" style={{ padding: '12px 14px', fontSize: 12 }}>
+                ✓ All QNX 8.0 least-privilege and instrumentation static checks passed with 100/100 score.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9, maxHeight: 400, overflowY: 'auto' }}>
+                {activeFindings.map((f) => (
+                  <div
+                    key={f.id}
+                    style={{
+                      background: 'var(--surface-alt)',
+                      border: `1px solid ${
                         f.severity === 'critical'
-                          ? 'badge-critical'
+                          ? 'var(--lab-red)'
                           : f.severity === 'warning'
-                            ? 'badge-warning'
-                            : 'badge-info'
-                      }`}
-                    >
-                      {f.ruleId}
-                    </span>
-                    <span className="mono text-muted" style={{ fontSize: 11 }}>
-                      Line {f.line}
-                    </span>
+                            ? 'var(--lab-amber)'
+                            : 'var(--line-strong)'
+                      }`,
+                      borderLeftWidth: 4,
+                      borderRadius: 4,
+                      padding: '10px 12px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <span
+                        className={`badge ${
+                          f.severity === 'critical'
+                            ? 'badge-critical'
+                            : f.severity === 'warning'
+                              ? 'badge-warning'
+                              : 'badge-info'
+                        }`}
+                      >
+                        {f.ruleId}
+                      </span>
+                      <span className="mono text-muted" style={{ fontSize: 10.5 }}>
+                        Line {f.line}
+                      </span>
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 3 }}>{renderInlineCode(f.title)}</div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-secondary)', lineHeight: 1.5, marginBottom: 5 }}>
+                      {renderInlineCode(f.detail)}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--lab-teal)' }}>
+                      <strong>Fix:</strong> {renderInlineCode(f.fix)}
+                    </div>
                   </div>
-                  <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{f.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 6 }}>
-                    {f.detail}
-                  </div>
-                  <div style={{ fontSize: 11.5, color: '#6ee7b7' }}>
-                    <strong>Fix:</strong> {f.fix}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
