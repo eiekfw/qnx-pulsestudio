@@ -1,0 +1,24 @@
+{
+  "name": "qnx-pulsestudio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI-Assisted QNX 8.0 Microkernel Trace, IPC Latency, Security Policy & IFS Developer Studio",
+  "license": "MIT",
+  "workspaces": [
+    "packages/qnx-core",
+    "packages/cli",
+    "packages/server",
+    "packages/web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=packages/qnx-core && npm run build --workspace=packages/cli && npm run build --workspace=packages/server && npm run build --workspace=packages/web",
+    "test": "npm run test --workspace=packages/qnx-core",
+    "dev:server": "npm run dev --workspace=packages/server",
+    "dev:web": "npm run dev --workspace=packages/web",
+    "start": "node packages/server/dist/index.js",
+    "cli": "node packages/cli/dist/cli.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

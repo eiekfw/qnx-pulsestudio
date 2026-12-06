@@ -1,0 +1,27 @@
+name: QNX PulseStudio CI & Determinism Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-test-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+      - run: npm test
+      - name: Audit QNX 8.0 secpol least-privilege policy
+        run: npm run cli -- audit-secpol target/secpol/pulsestudio.secpol --min-score 95
+      - name: Audit QNX 8.0 QEMU x86_64 mkifs buildfile
+        run: npm run cli -- audit-ifs target/ifs/pulsestudio-qemu-x86_64.build --min-score 95
+      - name: Audit QNX 8.0 Raspberry Pi 5 mkifs buildfile
+        run: npm run cli -- audit-ifs target/ifs/pulsestudio-rpi5-aarch64.build --min-score 95
+      - name: Verify deterministic robotics trace passes CI gate
+        run: npm run cli -- analyze fixture:robotics-healthy --budget-us 40 --fail-on-inversion --fail-on-miss

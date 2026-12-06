@@ -1,0 +1,47 @@
+# QNX PulseStudio — Least-Privilege QNX 8.0 Security Policy
+# Compile with: secpolcompile -o secpol.bin pulsestudio.secpol
+# Embed into IFS at /proc/boot/secpol.bin and push via `secpolpush` at boot.
+
+# 1. Declare isolated security types (never reuse reserved `default` type)
+type pulsestudio_agent_t;
+type pulsestudio_probe_t;
+type pulsestudio_bridge_t;
+type pulsestudio_trace_t;
+type iosock_t;
+
+# 2. Pathname attachment rights (Resource Manager mountpoints)
+allow_attach pulsestudio_agent_t /dev/pulsestudio;
+
+# 3. Microkernel IPC channel connection rules (strict least-privilege graph)
+allow pulsestudio_probe_t  pulsestudio_agent_t : channel connect;
+allow pulsestudio_bridge_t pulsestudio_agent_t : channel connect;
+allow pulsestudio_bridge_t iosock_t            : channel connect;
+
+# 4. Bounded procmgr abilities (no blanket `root` or `all` wildcards)
+allow pulsestudio_agent_t self:ability {
+    priority:1-32
+    pathspace
+    chan_create
+    runmask
+    able_create
+};
+
+allow pulsestudio_probe_t self:ability {
+    priority:1-32
+    runmask
+};
+
+allow pulsestudio_bridge_t self:ability {
+    priority:1-20
+    nonroot
+};
+
+allow pulsestudio_trace_t self:ability {
+    trace
+    priority:1-24
+};
+
+# 5. Controlled UID/GID drop ranges (prevent arbitrary setuid:0 escalation)
+allow pulsestudio_agent_t  self:ability { setuid:200 setgid:200 };
+allow pulsestudio_probe_t  self:ability { setuid:201 setgid:201 };
+allow pulsestudio_bridge_t self:ability { setuid:202 setgid:202 };

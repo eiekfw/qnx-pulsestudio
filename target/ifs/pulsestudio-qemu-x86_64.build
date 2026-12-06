@@ -1,0 +1,72 @@
+# QNX PulseStudio — QNX SDP 8.0 QEMU x86_64 Instrumented IFS Buildfile
+# Build: mkifs -v pulsestudio-qemu-x86_64.build pulsestudio-qemu-x86_64.ifs
+# Requires: source ~/qnx800/qnxsdp-env.sh
+
+[virtual=x86_64,multiboot +compress] .bootstrap = {
+    startup-x86 -v
+    # Use procnto-smp-instr (instrumented microkernel) to enable SAT tracelogger!
+    PATH=/proc/boot:/bin:/usr/bin LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib procnto-smp-instr -v
+}
+
+[+script] .script = {
+    display_msg "=== QNX 8.0 PulseStudio Instrumented Target (QEMU x86_64) ==="
+
+    # 1. Start system logger & console serial driver
+    slogger2 -U 21:21
+    devc-ser8250 -e -b115200 0x3f8,4
+    waitfor /dev/ser1 4
+    reopen /dev/ser1
+
+    # 2. Push compiled least-privilege security policy before starting daemons
+    secpolpush /proc/boot/secpol.bin
+
+    # 3. Start QNX 8.0 io-sock networking for Host Studio TCP telemetry (:9470)
+    on -T iosock_t io-sock -m pci -d vtnet
+    waitfor /dev/socket 5
+    ifconfig vtnet0 10.0.2.15/24 up
+    route add default 10.0.2.2
+
+    # 4. Launch QNX PulseStudio Native Resource Manager, Probe & Host Bridge
+    on -T pulsestudio_agent_t  /proc/boot/pulsestudio-agent -p 24 -b 50 -c &
+    waitfor /dev/pulsestudio 4
+    on -T pulsestudio_probe_t  /proc/boot/pulsestudio-probe -p 28 -i 50 &
+    on -T pulsestudio_bridge_t /proc/boot/pulsestudio-bridge 9470 &
+
+    display_msg "[OK] /dev/pulsestudio mounted and streaming on TCP :9470"
+    [+session] ksh &
+}
+
+[type=link] /bin/sh=/proc/boot/ksh
+[type=link] /dev/console=/dev/ser1
+[type=link] /tmp=/dev/shmem
+
+# Core QNX 8.0 libraries
+libc.so
+libm.so
+libsocket.so
+libsecpol.so
+libtracelog.so
+
+[data=c]
+[prefix=/proc/boot]
+slogger2
+slog2info
+devc-ser8250
+secpolpush
+io-sock
+ifconfig
+route
+ksh
+pidin
+tracelogger
+traceprinter
+cat
+echo
+
+# Compiled least-privilege security policy
+secpol.bin=../secpol/secpol.bin
+
+# QNX PulseStudio native C binaries
+pulsestudio-agent=../pulsestudio-agent/build/x86_64/pulsestudio-agent
+pulsestudio-probe=../pulsestudio-agent/build/x86_64/pulsestudio-probe
+pulsestudio-bridge=../pulsestudio-agent/build/x86_64/pulsestudio-bridge
