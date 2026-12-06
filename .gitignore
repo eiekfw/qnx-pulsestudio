@@ -6,6 +6,7 @@ build/
 *.bin
 *.ifs
 *.tsbuildinfo
+deliverables/
 .env
 .env.local
 .DS_Store
