@@ -7,7 +7,7 @@
 > - **Bonus Categories:** Best Codelab / Tutorial (`codelab/` + live interactive `/codelab`) & Best Use of QNX-Specific Technologies
 > - **Live Studio URL:** `https://qnx-pulsestudio.onrender.com`
 > - **Interactive QNX 8.0 Codelab URL:** `https://qnx-pulsestudio.onrender.com/codelab`
-> - **Demo Video (2:30, 1080p HD):** https://youtu.be/f0ALd_d-YBk
+> - **Demo Video (2:27, 1080p HD Live Test):** https://youtu.be/QMh8tPX16_I
 
 ![QNX PulseStudio Live Target Oscilloscope streaming real QNX 8.0 telemetry](docs/screenshots/01-scope-live-qnx8.png)
 
